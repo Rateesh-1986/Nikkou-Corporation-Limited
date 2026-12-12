@@ -1,0 +1,586 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // -------------------------------------------------------------------------
+    // Primitive Helpers
+    // -------------------------------------------------------------------------
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() > 0 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isOwner(userId) {
+      return isVerifiedUser() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isVerifiedUser() && (
+        request.auth.token.email == 'rateesh@nikkoucorporation.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
+        (
+          exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+          get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role in ['System Admin', 'Management', 'HR Head'] &&
+          get(/databases/$(database)/documents/users/$(request.auth.uid)).data.status == 'Active'
+        )
+      );
+    }
+
+    function isVerifiedStaff() {
+      return isVerifiedUser() && (
+        isAdmin() ||
+        (
+          exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+          get(/databases/$(database)/documents/users/$(request.auth.uid)).data.status == 'Active' &&
+          get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role in [
+            'Management',
+            'HR Head',
+            'HR Manager',
+            'HR Executive',
+            'Operations Manager',
+            'Regional Manager',
+            'Station Manager',
+            'Finance',
+            'System Admin'
+          ]
+        )
+      );
+    }
+
+    function isValidVertical(v) {
+      return v in ['EDSP', 'DSP', 'AMXL', 'PRIME', 'DARKSTORE', 'SELLER FLEX', 'MIDDLE MILE', 'HO'];
+    }
+
+    function isValidCategory(c) {
+      return c in ['FT', 'PT', 'MG', 'CT'];
+    }
+
+    function isValidRole(r) {
+      return r in [
+        'Management',
+        'HR Head',
+        'HR Manager',
+        'HR Executive',
+        'Operations Manager',
+        'Regional Manager',
+        'Station Manager',
+        'Finance',
+        'System Admin',
+        'Employee'
+      ];
+    }
+
+    // -------------------------------------------------------------------------
+    // Entity Validation Blueprints
+    // -------------------------------------------------------------------------
+    function isValidUserProfile(data) {
+      return data.keys().hasAll([
+          'uid', 'email', 'displayName', 'role', 'assignedVerticals', 'assignedStations', 'status', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'uid', 'email', 'displayName', 'role', 'assignedVerticals', 'assignedStations', 'status', 'createdAt', 'updatedAt'
+        ]) &&
+        data.uid is string && data.uid.size() > 0 && data.uid.size() <= 128 &&
+        data.email is string && data.email.size() > 0 && data.email.size() <= 256 &&
+        data.displayName is string && data.displayName.size() > 0 && data.displayName.size() <= 120 &&
+        isValidRole(data.role) &&
+        data.assignedVerticals is list && data.assignedVerticals.size() <= 10 &&
+        (data.assignedVerticals.size() == 0 || data.assignedVerticals[0] is string) &&
+        data.assignedStations is list && data.assignedStations.size() <= 20 &&
+        (data.assignedStations.size() == 0 || data.assignedStations[0] is string) &&
+        data.status in ['Active', 'Inactive'] &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidSystemMeta(data) {
+      return data.keys().hasAll(['initialized', 'initializedBy', 'initializedAt', 'version']) &&
+        data.keys().hasOnly(['initialized', 'initializedBy', 'initializedAt', 'version']) &&
+        data.initialized is bool &&
+        data.initializedBy is string && data.initializedBy.size() > 0 && data.initializedBy.size() <= 128 &&
+        data.initializedAt is timestamp &&
+        data.version is string && data.version.size() > 0 && data.version.size() <= 32;
+    }
+
+    function isValidOrgConfig(data) {
+      return data.keys().hasAll([
+          'companyCode', 'companyName', 'verticals', 'stations', 'approvalMatrix', 'tatConfig', 'updatedByUid', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'companyCode', 'companyName', 'verticals', 'stations', 'approvalMatrix', 'tatConfig', 'updatedByUid', 'createdAt', 'updatedAt'
+        ]) &&
+        data.companyCode is string && data.companyCode.size() > 0 && data.companyCode.size() <= 32 && data.companyCode.matches('^[A-Z0-9_\\-]+$') &&
+        data.companyName is string && data.companyName.size() > 0 && data.companyName.size() <= 120 &&
+        data.verticals is list && data.verticals.size() <= 16 &&
+        data.stations is list && data.stations.size() <= 100 &&
+        data.approvalMatrix is list && data.approvalMatrix.size() <= 32 &&
+        data.tatConfig is map &&
+        data.updatedByUid is string && data.updatedByUid.size() > 0 && data.updatedByUid.size() <= 128 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidManpowerRequisition(data) {
+      return data.keys().hasAll([
+          'requestId', 'companyCode', 'vertical', 'stationCode', 'department', 'designation',
+          'employmentCategory', 'manpowerWeight', 'proposedMonthlyCtc', 'joiningDate',
+          'requestType', 'replacementForEmployeeId', 'replacementForName', 'overlapDays', 'overlapCtcCost',
+          'candidateName', 'candidateEmail', 'candidateMobile', 'candidatePan', 'candidateAadhaarLast4', 'candidateBankLast4',
+          'duplicateFlag', 'duplicateReason', 'budgetValidation',
+          'manpowerExceptionStatus', 'ctcExceptionStatus', 'currentStage',
+          'approvalHistory', 'letterDetails', 'joiningDetails', 'notes',
+          'createdByUid', 'createdByName', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'requestId', 'companyCode', 'vertical', 'stationCode', 'department', 'designation',
+          'employmentCategory', 'manpowerWeight', 'proposedMonthlyCtc', 'joiningDate',
+          'requestType', 'replacementForEmployeeId', 'replacementForName', 'overlapDays', 'overlapCtcCost',
+          'candidateName', 'candidateEmail', 'candidateMobile', 'candidatePan', 'candidateAadhaarLast4', 'candidateBankLast4',
+          'duplicateFlag', 'duplicateReason', 'budgetValidation',
+          'manpowerExceptionStatus', 'ctcExceptionStatus', 'currentStage',
+          'approvalHistory', 'letterDetails', 'joiningDetails', 'notes',
+          'createdByUid', 'createdByName', 'createdAt', 'updatedAt'
+        ]) &&
+        data.requestId is string && data.requestId.size() > 0 && data.requestId.size() <= 40 && data.requestId.matches('^[A-Z0-9_\\-]+$') &&
+        data.companyCode is string && data.companyCode.size() > 0 && data.companyCode.size() <= 32 &&
+        isValidVertical(data.vertical) &&
+        data.stationCode is string && data.stationCode.size() > 0 && data.stationCode.size() <= 32 &&
+        data.department is string && data.department.size() > 0 && data.department.size() <= 80 &&
+        data.designation is string && data.designation.size() > 0 && data.designation.size() <= 80 &&
+        isValidCategory(data.employmentCategory) &&
+        data.manpowerWeight is number && (data.manpowerWeight == 1 || data.manpowerWeight == 0.5) &&
+        data.proposedMonthlyCtc is number && data.proposedMonthlyCtc >= 0 && data.proposedMonthlyCtc <= 10000000 &&
+        data.joiningDate is string && data.joiningDate.size() > 0 && data.joiningDate.size() <= 20 &&
+        data.requestType in ['New Addition', 'Replacement'] &&
+        data.replacementForEmployeeId is string && data.replacementForEmployeeId.size() <= 40 &&
+        data.replacementForName is string && data.replacementForName.size() <= 120 &&
+        data.overlapDays is number && data.overlapDays >= 0 && data.overlapDays <= 365 &&
+        data.overlapCtcCost is number && data.overlapCtcCost >= 0 &&
+        data.candidateName is string && data.candidateName.size() > 0 && data.candidateName.size() <= 120 &&
+        data.candidateEmail is string && data.candidateEmail.size() <= 160 &&
+        data.candidateMobile is string && data.candidateMobile.size() <= 20 &&
+        data.candidatePan is string && data.candidatePan.size() <= 20 &&
+        data.candidateAadhaarLast4 is string && data.candidateAadhaarLast4.size() <= 8 &&
+        data.candidateBankLast4 is string && data.candidateBankLast4.size() <= 8 &&
+        data.duplicateFlag is bool &&
+        data.duplicateReason is string && data.duplicateReason.size() <= 240 &&
+        data.budgetValidation is map &&
+        data.manpowerExceptionStatus in ['Not Required', 'Pending', 'Approved', 'Rejected'] &&
+        data.ctcExceptionStatus in ['Not Required', 'Pending', 'Approved', 'Rejected'] &&
+        data.currentStage in [
+          'L1_OPS', 'L2_REGIONAL', 'L3_EXCEPTION', 'HR_VERIFICATION',
+          'LETTER_PENDING', 'CANDIDATE_ACCEPTANCE', 'JOINING_CONFIRMATION',
+          'ID_READY', 'ACTIVATED', 'REJECTED', 'SENT_BACK', 'REVOKED'
+        ] &&
+        data.approvalHistory is list && data.approvalHistory.size() <= 20 &&
+        data.letterDetails is map &&
+        data.joiningDetails is map &&
+        data.notes is string && data.notes.size() <= 500 &&
+        data.createdByUid is string && data.createdByUid.size() > 0 && data.createdByUid.size() <= 128 &&
+        data.createdByName is string && data.createdByName.size() > 0 && data.createdByName.size() <= 120 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidEmployeeRecord(data) {
+      return data.keys().hasAll([
+          'employeeId', 'requestId', 'companyCode', 'fullName', 'email',
+          'mobileMasked', 'panMasked', 'aadhaarMasked', 'bankMasked',
+          'vertical', 'stationCode', 'department', 'designation',
+          'employmentCategory', 'manpowerWeight', 'monthlyCtc', 'joiningDate',
+          'probationEndDate', 'probationStatus', 'lifecycleStatus',
+          'greytHrSyncStatus', 'greytHrLastSyncedAt',
+          'createdByUid', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'employeeId', 'requestId', 'companyCode', 'fullName', 'email',
+          'mobileMasked', 'panMasked', 'aadhaarMasked', 'bankMasked',
+          'vertical', 'stationCode', 'department', 'designation',
+          'employmentCategory', 'manpowerWeight', 'monthlyCtc', 'joiningDate',
+          'probationEndDate', 'probationStatus', 'lifecycleStatus',
+          'greytHrSyncStatus', 'greytHrLastSyncedAt',
+          'createdByUid', 'createdAt', 'updatedAt'
+        ]) &&
+        data.employeeId is string && data.employeeId.size() > 0 && data.employeeId.size() <= 40 && data.employeeId.matches('^(NK|MG|CT)-[A-Z0-9\\-]+$') &&
+        data.requestId is string && data.requestId.size() > 0 && data.requestId.size() <= 40 &&
+        data.companyCode is string && data.companyCode.size() > 0 && data.companyCode.size() <= 32 &&
+        data.fullName is string && data.fullName.size() > 0 && data.fullName.size() <= 120 &&
+        data.email is string && data.email.size() <= 160 &&
+        data.mobileMasked is string && data.mobileMasked.size() <= 24 &&
+        data.panMasked is string && data.panMasked.size() <= 24 &&
+        data.aadhaarMasked is string && data.aadhaarMasked.size() <= 24 &&
+        data.bankMasked is string && data.bankMasked.size() <= 24 &&
+        isValidVertical(data.vertical) &&
+        data.stationCode is string && data.stationCode.size() > 0 && data.stationCode.size() <= 32 &&
+        data.department is string && data.department.size() > 0 && data.department.size() <= 80 &&
+        data.designation is string && data.designation.size() > 0 && data.designation.size() <= 80 &&
+        isValidCategory(data.employmentCategory) &&
+        data.manpowerWeight is number && (data.manpowerWeight == 1 || data.manpowerWeight == 0.5) &&
+        data.monthlyCtc is number && data.monthlyCtc >= 0 &&
+        data.joiningDate is string && data.joiningDate.size() > 0 && data.joiningDate.size() <= 20 &&
+        data.probationEndDate is string && data.probationEndDate.size() <= 20 &&
+        data.probationStatus in ['In Probation', 'Confirmed', 'Extended', 'Not Applicable'] &&
+        data.lifecycleStatus in ['Active', 'Notice Period', 'Exited', 'Revoked'] &&
+        data.greytHrSyncStatus in ['Synced', 'Pending Sync', 'Sync Exception'] &&
+        data.greytHrLastSyncedAt is string && data.greytHrLastSyncedAt.size() <= 40 &&
+        data.createdByUid is string && data.createdByUid.size() > 0 && data.createdByUid.size() <= 128 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidContractRecord(data) {
+      return data.keys().hasAll([
+          'contractCode', 'companyCode', 'employeeId', 'employeeName', 'vertical', 'stationCode',
+          'category', 'startDate', 'lwdDate', 'monthlyCtc', 'renewalStatus', 'extensionHistory',
+          'createdByUid', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'contractCode', 'companyCode', 'employeeId', 'employeeName', 'vertical', 'stationCode',
+          'category', 'startDate', 'lwdDate', 'monthlyCtc', 'renewalStatus', 'extensionHistory',
+          'createdByUid', 'createdAt', 'updatedAt'
+        ]) &&
+        data.contractCode is string && data.contractCode.size() > 0 && data.contractCode.size() <= 40 && data.contractCode.matches('^[A-Z0-9_\\-]+$') &&
+        data.companyCode is string && data.companyCode.size() > 0 && data.companyCode.size() <= 32 &&
+        data.employeeId is string && data.employeeId.size() > 0 && data.employeeId.size() <= 40 &&
+        data.employeeName is string && data.employeeName.size() > 0 && data.employeeName.size() <= 120 &&
+        isValidVertical(data.vertical) &&
+        data.stationCode is string && data.stationCode.size() > 0 && data.stationCode.size() <= 32 &&
+        data.category in ['MG', 'CT'] &&
+        data.startDate is string && data.startDate.size() > 0 && data.startDate.size() <= 20 &&
+        data.lwdDate is string && data.lwdDate.size() > 0 && data.lwdDate.size() <= 20 &&
+        data.monthlyCtc is number && data.monthlyCtc >= 0 &&
+        data.renewalStatus in ['Active', 'Renewal Due', 'Extension Requested', 'Renewed', 'Closed'] &&
+        data.extensionHistory is list && data.extensionHistory.size() <= 15 &&
+        data.createdByUid is string && data.createdByUid.size() > 0 && data.createdByUid.size() <= 128 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidExitRevocation(data) {
+      return data.keys().hasAll([
+          'exitCode', 'companyCode', 'type', 'employeeId', 'requestId', 'personName',
+          'vertical', 'stationCode', 'lastWorkingDate', 'reason', 'clearanceStatus',
+          'clearanceChecklist', 'budgetReleased', 'createdByUid', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'exitCode', 'companyCode', 'type', 'employeeId', 'requestId', 'personName',
+          'vertical', 'stationCode', 'lastWorkingDate', 'reason', 'clearanceStatus',
+          'clearanceChecklist', 'budgetReleased', 'createdByUid', 'createdAt', 'updatedAt'
+        ]) &&
+        data.exitCode is string && data.exitCode.size() > 0 && data.exitCode.size() <= 40 && data.exitCode.matches('^[A-Z0-9_\\-]+$') &&
+        data.companyCode is string && data.companyCode.size() > 0 && data.companyCode.size() <= 32 &&
+        data.type in ['Resignation', 'Termination', 'Contract Expiry', 'Non-Joining Revocation'] &&
+        data.employeeId is string && data.employeeId.size() <= 40 &&
+        data.requestId is string && data.requestId.size() <= 40 &&
+        data.personName is string && data.personName.size() > 0 && data.personName.size() <= 120 &&
+        isValidVertical(data.vertical) &&
+        data.stationCode is string && data.stationCode.size() > 0 && data.stationCode.size() <= 32 &&
+        data.lastWorkingDate is string && data.lastWorkingDate.size() > 0 && data.lastWorkingDate.size() <= 20 &&
+        data.reason is string && data.reason.size() > 0 && data.reason.size() <= 300 &&
+        data.clearanceStatus in ['Initiated', 'Clearance In Progress', 'Completed', 'Revoked'] &&
+        data.clearanceChecklist is map &&
+        data.budgetReleased is bool &&
+        data.createdByUid is string && data.createdByUid.size() > 0 && data.createdByUid.size() <= 128 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidAuditLogEntry(data) {
+      return data.keys().hasAll([
+          'companyCode', 'entityType', 'entityId', 'action', 'actorUid', 'actorName', 'actorRole', 'summary', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'companyCode', 'entityType', 'entityId', 'action', 'actorUid', 'actorName', 'actorRole', 'summary', 'createdAt'
+        ]) &&
+        data.companyCode is string && data.companyCode.size() > 0 && data.companyCode.size() <= 32 &&
+        data.entityType is string && data.entityType.size() > 0 && data.entityType.size() <= 40 &&
+        data.entityId is string && data.entityId.size() > 0 && data.entityId.size() <= 80 &&
+        data.action is string && data.action.size() > 0 && data.action.size() <= 80 &&
+        data.actorUid is string && data.actorUid.size() > 0 && data.actorUid.size() <= 128 &&
+        data.actorName is string && data.actorName.size() > 0 && data.actorName.size() <= 120 &&
+        data.actorRole is string && data.actorRole.size() > 0 && data.actorRole.size() <= 60 &&
+        data.summary is string && data.summary.size() > 0 && data.summary.size() <= 300 &&
+        data.createdAt is timestamp;
+    }
+
+    // -------------------------------------------------------------------------
+    // Collection Match Blocks
+    // -------------------------------------------------------------------------
+
+    match /admins/{uid} {
+      allow get: if isValidId(uid) && isOwner(uid);
+      allow list, write: if false;
+    }
+
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+
+      allow create: if isValidId(userId) &&
+        isVerifiedUser() &&
+        isValidUserProfile(incoming()) &&
+        incoming().uid == userId &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        (
+          isAdmin() ||
+          (isOwner(userId) && incoming().role == 'Employee' && incoming().status == 'Active')
+        );
+
+      allow update: if isValidId(userId) &&
+        isVerifiedUser() &&
+        isValidUserProfile(incoming()) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          isAdmin() ||
+          (
+            isOwner(userId) &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'updatedAt'])
+          )
+        );
+
+      allow delete: if isValidId(userId) && isAdmin();
+    }
+
+    match /system/{docId} {
+      allow get: if isValidId(docId) && isVerifiedUser();
+      allow list: if false;
+      allow create, update: if isValidId(docId) &&
+        isVerifiedUser() &&
+        isValidSystemMeta(incoming()) &&
+        incoming().initializedBy == request.auth.uid &&
+        incoming().initializedAt == request.time &&
+        (isAdmin() || isVerifiedStaff());
+      allow delete: if false;
+    }
+
+    match /orgConfigs/{configId} {
+      allow get: if isValidId(configId) && isVerifiedUser() && (isAdmin() || isVerifiedStaff());
+      allow list: if isVerifiedUser() && (isAdmin() || (isVerifiedStaff() && resource.data.companyCode == 'NIKKOU'));
+      allow create: if isValidId(configId) &&
+        isVerifiedUser() &&
+        isValidOrgConfig(incoming()) &&
+        incoming().updatedByUid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        isAdmin();
+      allow update: if isValidId(configId) &&
+        isVerifiedUser() &&
+        isValidOrgConfig(incoming()) &&
+        incoming().companyCode == existing().companyCode &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().updatedByUid == request.auth.uid &&
+        isAdmin();
+      allow delete: if false;
+    }
+
+    match /requisitions/{reqId} {
+      allow get: if isValidId(reqId) && isVerifiedUser() && (isAdmin() || isVerifiedStaff() || resource.data.createdByUid == request.auth.uid);
+      allow list: if isVerifiedUser() && (
+        isAdmin() ||
+        (isVerifiedStaff() && resource.data.companyCode == 'NIKKOU') ||
+        resource.data.createdByUid == request.auth.uid
+      );
+
+      allow create: if isValidId(reqId) &&
+        isVerifiedUser() &&
+        isValidManpowerRequisition(incoming()) &&
+        incoming().createdByUid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        (isAdmin() || isVerifiedStaff());
+
+      allow update: if isValidId(reqId) &&
+        isVerifiedUser() &&
+        isValidManpowerRequisition(incoming()) &&
+        incoming().requestId == existing().requestId &&
+        incoming().companyCode == existing().companyCode &&
+        incoming().createdByUid == existing().createdByUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          isAdmin() ||
+          (
+            isVerifiedStaff() &&
+            !(existing().currentStage in ['ACTIVATED', 'REJECTED', 'REVOKED']) &&
+            (
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'manpowerExceptionStatus', 'ctcExceptionStatus', 'currentStage',
+                'approvalHistory', 'letterDetails', 'joiningDetails', 'notes', 'updatedAt'
+              ]) ||
+              (
+                existing().currentStage == 'SENT_BACK' &&
+                existing().createdByUid == request.auth.uid &&
+                incoming().diff(existing()).affectedKeys().hasOnly([
+                  'proposedMonthlyCtc', 'joiningDate', 'candidateName', 'candidateEmail',
+                  'candidateMobile', 'candidatePan', 'candidateAadhaarLast4', 'candidateBankLast4',
+                  'duplicateFlag', 'duplicateReason', 'budgetValidation',
+                  'manpowerExceptionStatus', 'ctcExceptionStatus', 'currentStage',
+                  'approvalHistory', 'notes', 'updatedAt'
+                ])
+              )
+            )
+          )
+        );
+
+      allow delete: if isValidId(reqId) && isAdmin();
+    }
+
+    match /employees/{empId} {
+      allow get: if isValidId(empId) && isVerifiedUser() && (
+        isAdmin() ||
+        isVerifiedStaff() ||
+        resource.data.email == request.auth.token.email
+      );
+      allow list: if isVerifiedUser() && (
+        isAdmin() ||
+        (isVerifiedStaff() && resource.data.companyCode == 'NIKKOU') ||
+        resource.data.email == request.auth.token.email
+      );
+
+      allow create: if isValidId(empId) &&
+        isVerifiedUser() &&
+        isValidEmployeeRecord(incoming()) &&
+        incoming().createdByUid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        (isAdmin() || isVerifiedStaff());
+
+      allow update: if isValidId(empId) &&
+        isVerifiedUser() &&
+        isValidEmployeeRecord(incoming()) &&
+        incoming().employeeId == existing().employeeId &&
+        incoming().requestId == existing().requestId &&
+        incoming().companyCode == existing().companyCode &&
+        incoming().createdByUid == existing().createdByUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          isAdmin() ||
+          (
+            isVerifiedStaff() &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'vertical', 'stationCode', 'department', 'designation',
+              'monthlyCtc', 'probationEndDate', 'probationStatus',
+              'lifecycleStatus', 'greytHrSyncStatus', 'greytHrLastSyncedAt', 'updatedAt'
+            ])
+          )
+        );
+
+      allow delete: if isValidId(empId) && isAdmin();
+    }
+
+    match /contracts/{contractId} {
+      allow get: if isValidId(contractId) && isVerifiedUser() && (isAdmin() || isVerifiedStaff());
+      allow list: if isVerifiedUser() && (
+        isAdmin() ||
+        (isVerifiedStaff() && resource.data.companyCode == 'NIKKOU')
+      );
+
+      allow create: if isValidId(contractId) &&
+        isVerifiedUser() &&
+        isValidContractRecord(incoming()) &&
+        incoming().createdByUid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        (isAdmin() || isVerifiedStaff());
+
+      allow update: if isValidId(contractId) &&
+        isVerifiedUser() &&
+        isValidContractRecord(incoming()) &&
+        incoming().contractCode == existing().contractCode &&
+        incoming().companyCode == existing().companyCode &&
+        incoming().employeeId == existing().employeeId &&
+        incoming().createdByUid == existing().createdByUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          isAdmin() ||
+          (
+            isVerifiedStaff() &&
+            existing().renewalStatus != 'Closed' &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'lwdDate', 'monthlyCtc', 'renewalStatus', 'extensionHistory', 'updatedAt'
+            ])
+          )
+        );
+
+      allow delete: if isValidId(contractId) && isAdmin();
+    }
+
+    match /exits/{exitId} {
+      allow get: if isValidId(exitId) && isVerifiedUser() && (isAdmin() || isVerifiedStaff());
+      allow list: if isVerifiedUser() && (
+        isAdmin() ||
+        (isVerifiedStaff() && resource.data.companyCode == 'NIKKOU')
+      );
+
+      allow create: if isValidId(exitId) &&
+        isVerifiedUser() &&
+        isValidExitRevocation(incoming()) &&
+        incoming().createdByUid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        (isAdmin() || isVerifiedStaff());
+
+      allow update: if isValidId(exitId) &&
+        isVerifiedUser() &&
+        isValidExitRevocation(incoming()) &&
+        incoming().exitCode == existing().exitCode &&
+        incoming().companyCode == existing().companyCode &&
+        incoming().createdByUid == existing().createdByUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          isAdmin() ||
+          (
+            isVerifiedStaff() &&
+            !(existing().clearanceStatus in ['Completed', 'Revoked']) &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'lastWorkingDate', 'clearanceStatus', 'clearanceChecklist', 'budgetReleased', 'updatedAt'
+            ])
+          )
+        );
+
+      allow delete: if isValidId(exitId) && isAdmin();
+    }
+
+    match /auditLogs/{logId} {
+      allow get: if isValidId(logId) && isVerifiedUser() && (isAdmin() || isVerifiedStaff());
+      allow list: if isVerifiedUser() && (
+        isAdmin() ||
+        (isVerifiedStaff() && resource.data.companyCode == 'NIKKOU')
+      );
+      allow create: if isValidId(logId) &&
+        isVerifiedUser() &&
+        isValidAuditLogEntry(incoming()) &&
+        incoming().actorUid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        (isAdmin() || isVerifiedStaff());
+      allow update, delete: if false;
+    }
+  }
+}

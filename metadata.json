@@ -1,0 +1,8 @@
+{
+  "name": "Nikkou Smart HRMS",
+  "description": "Centralized Smart HRMS \u0026 Manpower Control System for Nikkou Corporation Limited with manpower and CTC budget validation, multi-level approvals, onboarding, employee lifecycle, and management control dashboards.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

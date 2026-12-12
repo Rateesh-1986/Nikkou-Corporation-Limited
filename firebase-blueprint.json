@@ -1,0 +1,349 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authorized Nikkou HRMS user account and RBAC role assignment.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128 },
+        "email": { "type": "string", "maxLength": 256 },
+        "displayName": { "type": "string", "maxLength": 120 },
+        "role": {
+          "type": "string",
+          "enum": [
+            "Management",
+            "HR Head",
+            "HR Manager",
+            "HR Executive",
+            "Operations Manager",
+            "Regional Manager",
+            "Station Manager",
+            "Finance",
+            "System Admin",
+            "Employee"
+          ]
+        },
+        "assignedVerticals": { "type": "array" },
+        "assignedStations": { "type": "array" },
+        "status": { "type": "string", "enum": ["Active", "Inactive"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "displayName", "role", "assignedVerticals", "assignedStations", "status", "createdAt", "updatedAt"]
+    },
+    "SystemMeta": {
+      "title": "SystemMeta",
+      "description": "Workspace initialization sentinel metadata.",
+      "type": "object",
+      "properties": {
+        "initialized": { "type": "boolean" },
+        "initializedBy": { "type": "string", "maxLength": 128 },
+        "initializedAt": { "type": "string", "format": "date-time" },
+        "version": { "type": "string", "maxLength": 32 }
+      },
+      "required": ["initialized", "initializedBy", "initializedAt", "version"]
+    },
+    "OrgConfig": {
+      "title": "OrgConfig",
+      "description": "Centralized company master, verticals, stations with manpower & CTC budgets, approval matrix, and TAT policies.",
+      "type": "object",
+      "properties": {
+        "companyCode": { "type": "string", "maxLength": 32, "pattern": "^[A-Z0-9_\\-]+$" },
+        "companyName": { "type": "string", "maxLength": 120 },
+        "verticals": { "type": "array" },
+        "stations": { "type": "array" },
+        "approvalMatrix": { "type": "array" },
+        "tatConfig": { "type": "object" },
+        "updatedByUid": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["companyCode", "companyName", "verticals", "stations", "approvalMatrix", "tatConfig", "updatedByUid", "createdAt", "updatedAt"]
+    },
+    "ManpowerRequisition": {
+      "title": "ManpowerRequisition",
+      "description": "Hiring requisition with independent manpower/CTC budget validation, multi-level approval history, letter release, acceptance, and joining verification.",
+      "type": "object",
+      "properties": {
+        "requestId": { "type": "string", "maxLength": 40, "pattern": "^[A-Z0-9_\\-]+$" },
+        "companyCode": { "type": "string", "maxLength": 32 },
+        "vertical": { "type": "string", "enum": ["EDSP", "DSP", "AMXL", "PRIME", "DARKSTORE", "SELLER FLEX", "MIDDLE MILE", "HO"] },
+        "stationCode": { "type": "string", "maxLength": 32 },
+        "department": { "type": "string", "maxLength": 80 },
+        "designation": { "type": "string", "maxLength": 80 },
+        "employmentCategory": { "type": "string", "enum": ["FT", "PT", "MG", "CT"] },
+        "manpowerWeight": { "type": "number" },
+        "proposedMonthlyCtc": { "type": "number" },
+        "joiningDate": { "type": "string", "maxLength": 20 },
+        "requestType": { "type": "string", "enum": ["New Addition", "Replacement"] },
+        "replacementForEmployeeId": { "type": "string", "maxLength": 40 },
+        "replacementForName": { "type": "string", "maxLength": 120 },
+        "overlapDays": { "type": "number" },
+        "overlapCtcCost": { "type": "number" },
+        "candidateName": { "type": "string", "maxLength": 120 },
+        "candidateEmail": { "type": "string", "maxLength": 160 },
+        "candidateMobile": { "type": "string", "maxLength": 20 },
+        "candidatePan": { "type": "string", "maxLength": 20 },
+        "candidateAadhaarLast4": { "type": "string", "maxLength": 8 },
+        "candidateBankLast4": { "type": "string", "maxLength": 8 },
+        "duplicateFlag": { "type": "boolean" },
+        "duplicateReason": { "type": "string", "maxLength": 240 },
+        "budgetValidation": { "type": "object" },
+        "manpowerExceptionStatus": { "type": "string", "enum": ["Not Required", "Pending", "Approved", "Rejected"] },
+        "ctcExceptionStatus": { "type": "string", "enum": ["Not Required", "Pending", "Approved", "Rejected"] },
+        "currentStage": {
+          "type": "string",
+          "enum": [
+            "L1_OPS",
+            "L2_REGIONAL",
+            "L3_EXCEPTION",
+            "HR_VERIFICATION",
+            "LETTER_PENDING",
+            "CANDIDATE_ACCEPTANCE",
+            "JOINING_CONFIRMATION",
+            "ID_READY",
+            "ACTIVATED",
+            "REJECTED",
+            "SENT_BACK",
+            "REVOKED"
+          ]
+        },
+        "approvalHistory": { "type": "array" },
+        "letterDetails": { "type": "object" },
+        "joiningDetails": { "type": "object" },
+        "notes": { "type": "string", "maxLength": 500 },
+        "createdByUid": { "type": "string", "maxLength": 128 },
+        "createdByName": { "type": "string", "maxLength": 120 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "requestId",
+        "companyCode",
+        "vertical",
+        "stationCode",
+        "department",
+        "designation",
+        "employmentCategory",
+        "manpowerWeight",
+        "proposedMonthlyCtc",
+        "joiningDate",
+        "requestType",
+        "replacementForEmployeeId",
+        "replacementForName",
+        "overlapDays",
+        "overlapCtcCost",
+        "candidateName",
+        "candidateEmail",
+        "candidateMobile",
+        "candidatePan",
+        "candidateAadhaarLast4",
+        "candidateBankLast4",
+        "duplicateFlag",
+        "duplicateReason",
+        "budgetValidation",
+        "manpowerExceptionStatus",
+        "ctcExceptionStatus",
+        "currentStage",
+        "approvalHistory",
+        "letterDetails",
+        "joiningDetails",
+        "notes",
+        "createdByUid",
+        "createdByName",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "EmployeeRecord": {
+      "title": "EmployeeRecord",
+      "description": "Central Employee Master record activated only after actual joining confirmation and final HR verification.",
+      "type": "object",
+      "properties": {
+        "employeeId": { "type": "string", "maxLength": 40, "pattern": "^(NK|MG|CT)-[A-Z0-9\\-]+$" },
+        "requestId": { "type": "string", "maxLength": 40 },
+        "companyCode": { "type": "string", "maxLength": 32 },
+        "fullName": { "type": "string", "maxLength": 120 },
+        "email": { "type": "string", "maxLength": 160 },
+        "mobileMasked": { "type": "string", "maxLength": 24 },
+        "panMasked": { "type": "string", "maxLength": 24 },
+        "aadhaarMasked": { "type": "string", "maxLength": 24 },
+        "bankMasked": { "type": "string", "maxLength": 24 },
+        "vertical": { "type": "string", "enum": ["EDSP", "DSP", "AMXL", "PRIME", "DARKSTORE", "SELLER FLEX", "MIDDLE MILE", "HO"] },
+        "stationCode": { "type": "string", "maxLength": 32 },
+        "department": { "type": "string", "maxLength": 80 },
+        "designation": { "type": "string", "maxLength": 80 },
+        "employmentCategory": { "type": "string", "enum": ["FT", "PT", "MG", "CT"] },
+        "manpowerWeight": { "type": "number" },
+        "monthlyCtc": { "type": "number" },
+        "joiningDate": { "type": "string", "maxLength": 20 },
+        "probationEndDate": { "type": "string", "maxLength": 20 },
+        "probationStatus": { "type": "string", "enum": ["In Probation", "Confirmed", "Extended", "Not Applicable"] },
+        "lifecycleStatus": { "type": "string", "enum": ["Active", "Notice Period", "Exited", "Revoked"] },
+        "greytHrSyncStatus": { "type": "string", "enum": ["Synced", "Pending Sync", "Sync Exception"] },
+        "greytHrLastSyncedAt": { "type": "string", "maxLength": 40 },
+        "createdByUid": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "employeeId",
+        "requestId",
+        "companyCode",
+        "fullName",
+        "email",
+        "mobileMasked",
+        "panMasked",
+        "aadhaarMasked",
+        "bankMasked",
+        "vertical",
+        "stationCode",
+        "department",
+        "designation",
+        "employmentCategory",
+        "manpowerWeight",
+        "monthlyCtc",
+        "joiningDate",
+        "probationEndDate",
+        "probationStatus",
+        "lifecycleStatus",
+        "greytHrSyncStatus",
+        "greytHrLastSyncedAt",
+        "createdByUid",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ContractRecord": {
+      "title": "ContractRecord",
+      "description": "MG and Contract employee LWD tracking and renewal history.",
+      "type": "object",
+      "properties": {
+        "contractCode": { "type": "string", "maxLength": 40, "pattern": "^[A-Z0-9_\\-]+$" },
+        "companyCode": { "type": "string", "maxLength": 32 },
+        "employeeId": { "type": "string", "maxLength": 40 },
+        "employeeName": { "type": "string", "maxLength": 120 },
+        "vertical": { "type": "string", "enum": ["EDSP", "DSP", "AMXL", "PRIME", "DARKSTORE", "SELLER FLEX", "MIDDLE MILE", "HO"] },
+        "stationCode": { "type": "string", "maxLength": 32 },
+        "category": { "type": "string", "enum": ["MG", "CT"] },
+        "startDate": { "type": "string", "maxLength": 20 },
+        "lwdDate": { "type": "string", "maxLength": 20 },
+        "monthlyCtc": { "type": "number" },
+        "renewalStatus": { "type": "string", "enum": ["Active", "Renewal Due", "Extension Requested", "Renewed", "Closed"] },
+        "extensionHistory": { "type": "array" },
+        "createdByUid": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "contractCode",
+        "companyCode",
+        "employeeId",
+        "employeeName",
+        "vertical",
+        "stationCode",
+        "category",
+        "startDate",
+        "lwdDate",
+        "monthlyCtc",
+        "renewalStatus",
+        "extensionHistory",
+        "createdByUid",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ExitRevocation": {
+      "title": "ExitRevocation",
+      "description": "Non-joining revocations, resignations, terminations, and clearance tracking.",
+      "type": "object",
+      "properties": {
+        "exitCode": { "type": "string", "maxLength": 40, "pattern": "^[A-Z0-9_\\-]+$" },
+        "companyCode": { "type": "string", "maxLength": 32 },
+        "type": { "type": "string", "enum": ["Resignation", "Termination", "Contract Expiry", "Non-Joining Revocation"] },
+        "employeeId": { "type": "string", "maxLength": 40 },
+        "requestId": { "type": "string", "maxLength": 40 },
+        "personName": { "type": "string", "maxLength": 120 },
+        "vertical": { "type": "string", "enum": ["EDSP", "DSP", "AMXL", "PRIME", "DARKSTORE", "SELLER FLEX", "MIDDLE MILE", "HO"] },
+        "stationCode": { "type": "string", "maxLength": 32 },
+        "lastWorkingDate": { "type": "string", "maxLength": 20 },
+        "reason": { "type": "string", "maxLength": 300 },
+        "clearanceStatus": { "type": "string", "enum": ["Initiated", "Clearance In Progress", "Completed", "Revoked"] },
+        "clearanceChecklist": { "type": "object" },
+        "budgetReleased": { "type": "boolean" },
+        "createdByUid": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "exitCode",
+        "companyCode",
+        "type",
+        "employeeId",
+        "requestId",
+        "personName",
+        "vertical",
+        "stationCode",
+        "lastWorkingDate",
+        "reason",
+        "clearanceStatus",
+        "clearanceChecklist",
+        "budgetReleased",
+        "createdByUid",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AuditLogEntry": {
+      "title": "AuditLogEntry",
+      "description": "Immutable compliance and workflow audit trail entry.",
+      "type": "object",
+      "properties": {
+        "companyCode": { "type": "string", "maxLength": 32 },
+        "entityType": { "type": "string", "maxLength": 40 },
+        "entityId": { "type": "string", "maxLength": 80 },
+        "action": { "type": "string", "maxLength": 80 },
+        "actorUid": { "type": "string", "maxLength": 128 },
+        "actorName": { "type": "string", "maxLength": 120 },
+        "actorRole": { "type": "string", "maxLength": 60 },
+        "summary": { "type": "string", "maxLength": 300 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["companyCode", "entityType", "entityId", "action", "actorUid", "actorName", "actorRole", "summary", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "User profiles and RBAC role assignments."
+    },
+    "/system/{docId}": {
+      "schema": { "$ref": "#/entities/SystemMeta" },
+      "description": "Workspace initialization status sentinel."
+    },
+    "/orgConfigs/{configId}": {
+      "schema": { "$ref": "#/entities/OrgConfig" },
+      "description": "Company master, verticals, stations, budgets, and approval matrix."
+    },
+    "/requisitions/{reqId}": {
+      "schema": { "$ref": "#/entities/ManpowerRequisition" },
+      "description": "Manpower requisitions, budget validations, approvals, letters, and joining confirmations."
+    },
+    "/employees/{empId}": {
+      "schema": { "$ref": "#/entities/EmployeeRecord" },
+      "description": "Activated employee master records (NK, MG, CT)."
+    },
+    "/contracts/{contractId}": {
+      "schema": { "$ref": "#/entities/ContractRecord" },
+      "description": "Contract and MG LWD alerts and extensions."
+    },
+    "/exits/{exitId}": {
+      "schema": { "$ref": "#/entities/ExitRevocation" },
+      "description": "Employee exits and non-joining revocations."
+    },
+    "/auditLogs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLogEntry" },
+      "description": "Immutable workflow and access audit logs."
+    }
+  }
+}
